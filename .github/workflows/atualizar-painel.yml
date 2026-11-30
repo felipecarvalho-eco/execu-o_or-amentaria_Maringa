@@ -6,6 +6,11 @@ on:
     # Fora da hora cheia de propósito: o GitHub atrasa ou descarta agendamentos
     # marcados para a hora cheia, quando muitos repositórios rodam ao mesmo tempo.
     - cron: "17 8 * * 1"
+    # Reservas: o GitHub às vezes não dispara um agendamento (aconteceu em 23/11 e 30/11).
+    # Cada reserva só roda a coleta se a semana ainda não foi atualizada (job "verificar").
+    - cron: "43 11 * * 1"   # segunda 08:43
+    - cron: "29 15 * * 1"   # segunda 12:29
+    - cron: "11 9 * * 2"    # terça 06:11
   workflow_dispatch: {}   # botão "Run workflow" para rodar manualmente
 
 permissions:
@@ -16,7 +21,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Nas rodadas agendadas, confere se a atualização desta semana já foi feita.
+  # Rodada manual (botão "Run workflow") sempre atualiza.
+  verificar:
+    runs-on: ubuntu-latest
+    outputs:
+      pular: ${{ steps.semana.outputs.pular }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+      - name: Ver se a semana já foi atualizada
+        id: semana
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "pular=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          export TZ=America/Sao_Paulo
+          SEGUNDA=$(date -d "$(date +%F) -$(( $(date +%u) - 1 )) days" +%F)
+          ULTIMO=$(git log --since="${SEGUNDA}T00:00:00-03:00" --grep="Atualiza dados semanais" --format="%h %cI" | head -1)
+          if [ -n "$ULTIMO" ]; then
+            echo "Semana já atualizada (commit $ULTIMO). Nada a fazer."
+            echo "pular=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Semana ainda não atualizada desde $SEGUNDA. Rodando a coleta."
+            echo "pular=false" >> "$GITHUB_OUTPUT"
+          fi
+
   atualizar:
+    needs: verificar
+    if: needs.verificar.outputs.pular != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
