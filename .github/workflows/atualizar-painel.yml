@@ -52,7 +52,7 @@ jobs:
     needs: verificar
     if: needs.verificar.outputs.pular != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 115
     env:
       EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
     steps:
@@ -82,11 +82,14 @@ jobs:
       - name: Baixar dados do Portal da Transparência (orçamento, licitações, atas, diárias e passagens)
         id: coleta
         run: |
-          if python coleta/coletar.py --saida docs/dados; then
+          # Cada tentativa tem limite próprio (comando timeout). Assim, se o portal travar,
+          # a etapa falha a tempo de cair na versão só com orçamento e de mandar o aviso por e-mail,
+          # em vez de a rodada inteira ser cancelada pelo limite do job sem aviso nenhum.
+          if timeout 50m python coleta/coletar.py --saida docs/dados; then
             echo "aviso=" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Coleta completa falhou; tentando só o orçamento."
-            python coleta/coletar.py --saida docs/dados --sem-compras
+            timeout 50m python coleta/coletar.py --saida docs/dados --sem-compras
             echo "aviso=Nesta semana não foi possível atualizar licitações, diárias e passagens; essas partes mostram os dados da semana anterior." >> "$GITHUB_OUTPUT"
           fi
 
@@ -139,7 +142,7 @@ jobs:
           convert_markdown: false
 
       - name: Avisar falha por e-mail
-        if: failure() && env.EMAIL_USUARIO != ''
+        if: (failure() || cancelled()) && env.EMAIL_USUARIO != ''
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com

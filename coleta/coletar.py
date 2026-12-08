@@ -564,12 +564,16 @@ def main() -> int:
             for ano in sorted(set(anos_cv) | set(anos_via)):
                 log(f"Licitações e viagens {ENTIDADE}/{ano}")
                 if ano in anos_cv:
+                    log("  licitações")
                     licitacoes += cv.coletar_licitacoes(get, ano, ENTIDADE, nome)
                 if ano not in anos_via:
                     continue
+                log("  órgão de cada empenho")
                 mapa = cv.mapa_orgao_empenhos(get, ano, ENTIDADE, orgaos, AVISOS, nome) if orgaos else {}
                 orgao_de = (lambda ex, num, m=mapa, a=ano: m.get(num) if ex == a else None)
+                log("  diárias")
                 viagens += cv.coletar_diarias(get, ano, ENTIDADE, nome, orgao_de)
+                log("  passagens")
                 viagens += cv.coletar_passagens(get, ano, ENTIDADE, nome)
                 viagens += cv.coletar_passagens_empenhos(get, ano, ENTIDADE, nome, orgao_de)
         ENTIDADE = ENTIDADE_PRINCIPAL
