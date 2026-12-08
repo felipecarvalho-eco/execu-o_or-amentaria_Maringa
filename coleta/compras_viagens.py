@@ -18,6 +18,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+import paginacao
+
 PORTAL = "https://transparencia.maringa.pr.gov.br/portaltransparencia"
 NAO_INF = "Não informado"
 
@@ -31,13 +33,8 @@ _SECRETARIA = re.compile(r"(Secretaria Municipal (?:de |da |do |das |dos )?[A-Z�
 
 
 def _pagina_tudo(get, path: str, ano: int, entidade: int, params: dict, tamanho: int = 2000) -> list[dict]:
-    pagina, total, saida = 0, 1, []
-    while pagina < total:
-        d = get(path, ano, {**params, "page": pagina, "size": tamanho}, entidade=entidade)
-        total = d.get("totalPages", 0)
-        saida += d.get("content") or []
-        pagina += 1
-    esperado = d.get("totalElements", len(saida)) if pagina else 0
+    saida, d = paginacao.todas(get, path, ano, params, entidade, tamanho)
+    esperado = d.get("totalElements", len(saida))
     if len(saida) != esperado:
         raise RuntimeError(f"{path} entidade {entidade}/{ano}: recebidos {len(saida)} de {esperado}")
     return saida
@@ -119,8 +116,9 @@ def calcular_mudancas(atuais: list[dict], anteriores: list[dict] | None, histori
 def mapa_orgao_empenhos(get, ano: int, entidade: int, orgaos: dict[str, str], avisos: list[str],
                         nome_entidade: str) -> dict[int, str]:
     """{número do empenho: nome do órgão} para os empenhos do ano, consultando órgão a órgão."""
-    busca = (f"id.exercicio=='{ano}' and id.entidade=='{entidade}' and "
-             f"data>='{ano}-01-01' and data<='{ano}-12-31'")
+    # Sem filtro de data: o exercício já limita ao ano, e o filtro de data somado ao de órgão ou
+    # elemento deixa cada página depois da primeira com uns 30 segundos de espera no portal.
+    busca = f"id.exercicio=='{ano}' and id.entidade=='{entidade}'"
     mapa = {}
     for cod, nome in sorted(orgaos.items()):
         for e in _pagina_tudo(get, "/empenhos/lista", ano, entidade,
@@ -209,8 +207,9 @@ ELEMENTO_PASSAGENS = "339033"
 def coletar_passagens_empenhos(get, ano: int, entidade: int, nome_entidade: str, orgao_de_empenho) -> list[dict]:
     """Empenhos do elemento 3.3.90.33 (passagens e locomoção pagas a empresas). Não há nome do viajante:
     o contrato é com a agência ou a transportadora. valor = empenhado menos anulado."""
-    busca = (f"id.exercicio=='{ano}' and id.entidade=='{entidade}' and "
-             f"data>='{ano}-01-01' and data<='{ano}-12-31'")
+    # Sem filtro de data: o exercício já limita ao ano, e o filtro de data somado ao de órgão ou
+    # elemento deixa cada página depois da primeira com uns 30 segundos de espera no portal.
+    busca = f"id.exercicio=='{ano}' and id.entidade=='{entidade}'"
     brutos = _pagina_tudo(get, "/empenhos/lista", ano, entidade,
                           {"search": busca, "entidade": entidade, "programatica.elemento": ELEMENTO_PASSAGENS})
     saida = []

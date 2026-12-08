@@ -19,6 +19,8 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import paginacao
+
 NAO_INF = "Não informado"
 VERSAO_CACHE = 1
 # campos que vêm do detalhe (fixos) e são reaproveitados de uma coleta para outra
@@ -68,14 +70,10 @@ def e_folha(e: dict) -> bool:
 
 
 def _paginas(get, ano: int, ent: int, extra: dict) -> list[dict]:
-    busca = f"id.exercicio=='{ano}' and id.entidade=='{ent}' and data>='{ano}-01-01' and data<='{ano}-12-31'"
-    pagina, total, saida = 0, 1, []
-    while pagina < total:
-        d = get("/empenhos/lista", ano, {"search": busca, "entidade": ent, "page": pagina, "size": 2000, **extra},
-                entidade=ent)
-        total = d.get("totalPages", 0)
-        saida += d.get("content") or []
-        pagina += 1
+    # Sem filtro de data: o exercício já limita ao ano, e o filtro de data somado ao de órgão ou
+    # elemento deixa cada página depois da primeira com uns 30 segundos de espera no portal.
+    busca = f"id.exercicio=='{ano}' and id.entidade=='{ent}'"
+    saida, _ = paginacao.todas(get, "/empenhos/lista", ano, {"search": busca, "entidade": ent, **extra}, ent)
     return saida
 
 
