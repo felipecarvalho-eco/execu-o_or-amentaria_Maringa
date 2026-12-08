@@ -32,7 +32,7 @@ GRUPOS = {
 _SECRETARIA = re.compile(r"(Secretaria Municipal (?:de |da |do |das |dos )?[A-ZÀ-Úa-zà-ú ,]+?)(?=\s*(?:\(|[-–,.;:]|$| para | com | e (?:da|do) | no | na | em | que ))")
 
 
-def _pagina_tudo(get, path: str, ano: int, entidade: int, params: dict, tamanho: int = 2000) -> list[dict]:
+def _pagina_tudo(get, path: str, ano: int, entidade: int, params: dict, tamanho: int = 100) -> list[dict]:
     saida, d = paginacao.todas(get, path, ano, params, entidade, tamanho)
     esperado = d.get("totalElements", len(saida))
     if len(saida) != esperado:

@@ -584,7 +584,13 @@ def main() -> int:
             prev_v = json.loads((saida / "diarias.json").read_text(encoding="utf-8"))
             ant_pc = {v["id"]: v["prestacao"] for v in prev_v.get("diarias") or [] if v.get("prestacao")}
         except (OSError, ValueError):
-            ant_pc = {}
+            prev_v, ant_pc = {}, {}
+        # trava de segurança: se a lista de viagens encolher muito de uma semana para outra, é quase
+        # certo que o portal mudou algo (como o limite de 100 por página em dez/2026). Falhar aqui
+        # faz o workflow publicar só o orçamento, manter as viagens da semana anterior e avisar por e-mail.
+        n_ant = len(prev_v.get("diarias") or [])
+        if n_ant and len(viagens) < 0.8 * n_ant:
+            raise RuntimeError(f"Diárias e passagens caíram de {n_ant} para {len(viagens)}; coleta suspeita")
         pc.completar(lambda path, ex, ent: get(path, ex, entidade=ent, tentativas=3),
                      lambda path: get(path, hoje.year, tentativas=3, binario=True),
                      viagens, ant_pc, API, AVISOS, log,
