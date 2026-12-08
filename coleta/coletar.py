@@ -48,6 +48,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sbmg  # noqa: E402  (balancetes do aeroporto)
+import paginacao  # noqa: E402  (listas paginadas, várias páginas ao mesmo tempo)
 import compras_viagens as cv  # noqa: E402  (licitações, diárias e passagens)
 import gastos as gs  # noqa: E402  (cada empenho com secretaria, elemento e licitação)
 import repasses as rp  # noqa: E402  (repasses da Prefeitura às outras entidades)
@@ -332,29 +333,25 @@ def coletar_receitas(ano: int, meses: list[int]) -> list[dict]:
 def coletar_empenhos(ano: int, ate: dt.date) -> list[dict]:
     busca = (f"id.exercicio=='{ano}' and id.entidade=='{ENTIDADE}' and "
              f"data>='{ano}-01-01' and data<='{ate.isoformat()}'")
-    pagina, total_paginas, saida = 0, 1, []
-    while pagina < total_paginas:
-        d = get("/empenhos/lista", ano, {"search": busca, "entidade": ENTIDADE, "page": pagina, "size": 2000})
-        total_paginas = d["totalPages"]
-        if pagina == 0:
-            log(f"Empenhos {ENTIDADE}/{ano}: {d['totalElements']} registros")
-            esperado = d["totalElements"]
-        for e in d["content"]:
-            nome = (e.get("nome") or "").strip()
-            doc, _, razao = nome.partition(" - ")
-            if not razao:
-                doc, razao = "", nome
-            saida.append({
-                "ano": ano, "empenho": e.get("empenhoExercicio"), "data": e.get("data"),
-                "mes": int(str(e.get("data"))[5:7]),
-                "credor_documento": doc.strip(), "credor": razao.strip() or NAO_INF,
-                "fonte_recurso": e.get("fonteRecurso") or NAO_INF,
-                "historico": (e.get("historico") or "").replace("\r", " ").replace("\n", " ").strip(),
-                "empenhado": r2(num(e.get("valorEmpenhado"))), "anulado": r2(num(e.get("valorAnulado"))),
-                "liquidado": r2(num(e.get("valorLiquidado"))), "pago": r2(num(e.get("valorPago"))),
-                "a_pagar": r2(num(e.get("valorAPagar"))),
-            })
-        pagina += 1
+    registros, d = paginacao.todas(get, "/empenhos/lista", ano, {"search": busca, "entidade": ENTIDADE}, ENTIDADE)
+    log(f"Empenhos {ENTIDADE}/{ano}: {d['totalElements']} registros")
+    esperado = d["totalElements"]
+    saida = []
+    for e in registros:
+        nome = (e.get("nome") or "").strip()
+        doc, _, razao = nome.partition(" - ")
+        if not razao:
+            doc, razao = "", nome
+        saida.append({
+            "ano": ano, "empenho": e.get("empenhoExercicio"), "data": e.get("data"),
+            "mes": int(str(e.get("data"))[5:7]),
+            "credor_documento": doc.strip(), "credor": razao.strip() or NAO_INF,
+            "fonte_recurso": e.get("fonteRecurso") or NAO_INF,
+            "historico": (e.get("historico") or "").replace("\r", " ").replace("\n", " ").strip(),
+            "empenhado": r2(num(e.get("valorEmpenhado"))), "anulado": r2(num(e.get("valorAnulado"))),
+            "liquidado": r2(num(e.get("valorLiquidado"))), "pago": r2(num(e.get("valorPago"))),
+            "a_pagar": r2(num(e.get("valorAPagar"))),
+        })
     if len(saida) != esperado:
         raise RuntimeError(f"Empenhos {ENTIDADE}/{ano}: recebidos {len(saida)} de {esperado}")
     return saida
